@@ -1,7 +1,8 @@
 # Music Player
 
-A **local** music player for Android, audiophile-oriented, with a modern and customizable interface.
-Personal project: no streaming, only the music files stored on the device.
+A **local** music player for Android, audiophile-oriented, with a modern and customizable interface.<br>
+Personal project: no streaming, only the music files stored on the device.<br>
+Only in French for now
 
 ## Goals
 
