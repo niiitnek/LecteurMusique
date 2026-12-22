@@ -175,8 +175,8 @@ fun AddToPlaylistDialog(uris: List<String>, onDone: (String) -> Unit, onDismiss:
                 scope.launch {
                     val id = dao.insert(Playlist(name = n))
                     dao.addTracks(id, uris)
+                    onDone(n)
                 }
-                onDone(n)
             },
             onDismiss = { creating = false }
         )
@@ -189,8 +189,10 @@ fun AddToPlaylistDialog(uris: List<String>, onDone: (String) -> Unit, onDismiss:
                     lists.forEach { p ->
                         TextButton(
                             onClick = {
-                                scope.launch { dao.addTracks(p.id, uris) }
-                                onDone(p.name)
+                                scope.launch {
+                                    dao.addTracks(p.id, uris)
+                                    onDone(p.name)
+                                }
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("${p.name} (${p.count})", maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -399,9 +401,11 @@ fun PlaylistDetail(
             text = { Text(name.orEmpty()) },
             confirmButton = {
                 TextButton(onClick = {
-                    scope.launch { dao.delete(playlist.id) }
                     deleting = false
-                    onGone()
+                    scope.launch {
+                        dao.delete(playlist.id)
+                        onGone()
+                    }
                 }) { Text("Supprimer") }
             },
             dismissButton = { TextButton(onClick = { deleting = false }) { Text("Annuler") } }

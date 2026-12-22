@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.local.musique.data.AppDatabase
+import com.local.musique.data.PlaylistSummary
 import com.local.musique.data.TrackDao
 import com.local.musique.player.PlayerConnection
 import com.local.musique.scanner.MediaStoreScanner
@@ -32,14 +33,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val dao = AppDatabase.get(this).trackDao()
+        val db = AppDatabase.get(this)
+        val dao = db.trackDao()
+        val playlistDao = db.playlistDao()
         player = PlayerConnection(this)
-        val playlistDao = AppDatabase.get(this).playlistDao()
         setContent {
             val scheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
             MaterialTheme(colorScheme = scheme) {
                 Surface(Modifier.fillMaxSize()) {
-                    CompositionLocalProvider(LocalPlaylistDao provides playlistDao){ Home(dao, player) }}
+                    CompositionLocalProvider(LocalPlaylistDao provides playlistDao) {
+                        Home(dao, player)
+                    }
+                }
             }
         }
     }
@@ -66,19 +71,21 @@ fun Home(dao: TrackDao, player: PlayerConnection) {
 
     val tracks by dao.observeAll().collectAsStateWithLifecycle(emptyList())
     val now by player.state.collectAsStateWithLifecycle()
+    val queue by player.queue.collectAsStateWithLifecycle()
     val albums = remember(tracks) { groupAlbums(tracks) }
     val artists = remember(tracks) { groupArtists(tracks) }
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var album by remember { mutableStateOf<AlbumGroup?>(null) }
     var artist by remember { mutableStateOf<ArtistGroup?>(null) }
+    var playlist by remember { mutableStateOf<PlaylistSummary?>(null) }
     var showPlayer by remember { mutableStateOf(false) }
+    var showQueue by remember { mutableStateOf(false) }
+
     var query by rememberSaveable { mutableStateOf("") }
     val shownTracks = remember(tracks, query) { tracks.matching(query) }
     val shownAlbums = remember(albums, query) { albums.filter { matches("${it.name} ${it.artist}", query) } }
     val shownArtists = remember(artists, query) { artists.filter { matches(it.name, query) } }
-    val queue by player.queue.collectAsStateWithLifecycle()
-    var showQueue by remember { mutableStateOf(false) }
 
     LaunchedEffect(granted) {
         if (granted) {
@@ -87,12 +94,13 @@ fun Home(dao: TrackDao, player: PlayerConnection) {
         }
     }
 
-    // Retour : lecteur, puis album, puis artiste
-    BackHandler(enabled = showQueue || showPlayer || album != null || artist != null) {
+    // Retour : file, lecteur, album, playlist, artiste
+    BackHandler(enabled = showQueue || showPlayer || album != null || playlist != null || artist != null) {
         when {
             showQueue -> showQueue = false
             showPlayer -> showPlayer = false
             album != null -> album = null
+            playlist != null -> playlist = null
             else -> artist = null
         }
     }
@@ -111,13 +119,17 @@ fun Home(dao: TrackDao, player: PlayerConnection) {
                 }
             }
 
-            showQueue -> QueueScreen(queue,player){ showQueue = false }
-            showPlayer -> NowPlayingScreen(now, player,{ showPlayer = false }, {showQueue = true})
+            showQueue -> QueueScreen(queue, player) { showQueue = false }
+
+            showPlayer -> NowPlayingScreen(now, player, { showPlayer = false }, { showQueue = true })
 
             else -> {
                 val a = album
                 val ar = artist
-                if (a == null && ar == null) {
+                val pl = playlist
+                val onTabs = a == null && ar == null && pl == null
+
+                if (onTabs) {
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -132,15 +144,20 @@ fun Home(dao: TrackDao, player: PlayerConnection) {
                 Box(Modifier.weight(1f)) {
                     when {
                         a != null -> AlbumDetail(a, player) { list, i -> player.play(list, i) }
+                        pl != null -> PlaylistDetail(pl, player, { list, i -> player.play(list, i) }) {
+                            playlist = null
+                        }
                         ar != null -> ArtistDetail(ar, player, { album = it }) { list, i -> player.play(list, i) }
                         tab == 0 -> TitlesTab(shownTracks, player) { player.play(shownTracks, it) }
                         tab == 1 -> AlbumsTab(shownAlbums) { album = it }
-                        else -> ArtistsTab(shownArtists) { artist = it }
+                        tab == 2 -> ArtistsTab(shownArtists) { artist = it }
+                        else -> PlaylistsTab(query) { playlist = it }
                     }
-                    val empty = query.isNotBlank() && a == null && ar == null && when (tab) {
+                    val empty = query.isNotBlank() && onTabs && when (tab) {
                         0 -> shownTracks.isEmpty()
                         1 -> shownAlbums.isEmpty()
-                        else -> shownArtists.isEmpty()
+                        2 -> shownArtists.isEmpty()
+                        else -> false
                     }
                     if (empty) Text("Aucun résultat", Modifier.padding(16.dp))
                 }
@@ -148,10 +165,10 @@ fun Home(dao: TrackDao, player: PlayerConnection) {
                     MiniPlayer(now, { showPlayer = true }, { player.togglePlay() })
                 }
                 NavigationBar(windowInsets = WindowInsets(0, 0, 0, 0)) {
-                    listOf("Titres", "Albums", "Artistes").forEachIndexed { i, label ->
+                    listOf("Titres", "Albums", "Artistes", "Playlists").forEachIndexed { i, label ->
                         NavigationBarItem(
-                            selected = tab == i && album == null && artist == null,
-                            onClick = { tab = i; album = null; artist = null },
+                            selected = tab == i && onTabs,
+                            onClick = { tab = i; album = null; artist = null; playlist = null },
                             icon = {},
                             label = { Text(label) }
                         )
