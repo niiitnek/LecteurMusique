@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 data class NowPlaying(
+    val uri: String? = null,
     val title: String? = null,
     val artist: String? = null,
     val album: String? = null,
@@ -57,6 +58,7 @@ class PlayerConnection(context: Context) {
     private fun publish(p: Player) {
         val md = p.currentMediaItem?.mediaMetadata
         _state.value = NowPlaying(
+            uri = p.currentMediaItem?.mediaId,
             title = md?.title?.toString(),
             artist = md?.artist?.toString(),
             album = md?.albumTitle?.toString(),
@@ -122,6 +124,11 @@ fun Track.toMediaItem() = MediaItem.Builder()
     .setMediaId(uri)
     .setUri(uri)
     .setMediaMetadata(
-        MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album).build()
+        MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(artist)
+            .setAlbumTitle(album)
+            .setArtworkUri(android.net.Uri.parse(uri))
+            .build()
     )
     .build()

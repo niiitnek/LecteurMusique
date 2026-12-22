@@ -113,6 +113,7 @@ fun TrackRow(
     title: String,
     sub: String,
     lead: String? = null,
+    cover: String? = null,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
@@ -124,6 +125,10 @@ fun TrackRow(
     ) {
         if (lead != null) {
             Text(lead, Modifier.width(44.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if(cover != null){
+            CoverImage(cover, Modifier.size(48.dp))
+            Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -222,7 +227,11 @@ fun TrackItem(
     var open by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
     Box {
-        TrackRow(track.title, sub, lead, onLongClick = { open = true }, onClick = onClick)
+        TrackRow(
+            track.title, sub, lead,
+            cover = if(lead == null) track.uri else null,
+            onLongClick = { open = true }, onClick = onClick
+        )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text("Lire ensuite") }, onClick = {
                 open = false
@@ -285,7 +294,10 @@ fun TitlesTab(tracks: List<Track>, player: PlayerConnection, onPlay: (Int) -> Un
 @Composable
 fun AlbumsTab(albums: List<AlbumGroup>, onOpen: (AlbumGroup) -> Unit) {
     LazyColumn {
-        items(albums) { a -> TrackRow(a.name, "${a.artist} · ${a.tracks.size} titres") { onOpen(a) } }
+        items(albums) { a ->
+            TrackRow(a.name, "${a.artist} · ${a.tracks.size} titres",
+                     cover = a.tracks.first().uri) { onOpen(a) }
+        }
     }
 }
 
@@ -334,6 +346,7 @@ fun AlbumDetail(album: AlbumGroup, player: PlayerConnection, onPlay: (List<Track
             Column(Modifier.padding(16.dp)) {
                 Text(album.name, style = MaterialTheme.typography.headlineSmall)
                 Text("${album.artist} · ${album.tracks.size} titres")
+                CoverImage(album.tracks.first().uri, Modifier.size(180.dp), px = 512, corner = 12.dp)
                 Spacer(Modifier.height(8.dp))
                 Button(onClick = { onPlay(album.tracks, 0) }) { Text("Tout lire") }
                 Row(verticalAlignment = Alignment.CenterVertically) { QueueButtons(album.tracks, player) }
@@ -366,7 +379,10 @@ fun ArtistDetail(
                 Row(verticalAlignment = Alignment.CenterVertically) { QueueButtons(all, player) }
             }
         }
-        items(artist.albums) { a -> TrackRow(a.name, "${a.tracks.size} titres") { onOpenAlbum(a) } }
+        items(artist.albums) { a ->
+            TrackRow(a.name, "${a.tracks.size} titres", cover = a.tracks.first().uri)
+            { onOpenAlbum(a) }
+        }
     }
 }
 
@@ -449,6 +465,8 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit, onToggle: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        CoverImage(now.uri, Modifier.size(44.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(now.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
@@ -489,7 +507,12 @@ fun NowPlayingScreen(
             Modifier.fillMaxWidth().aspectRatio(1f)
                 .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center
-        ) { Text("♪", style = MaterialTheme.typography.displayLarge) }
+        ) {
+            CoverImage(
+                now.uri, Modifier.fillMaxWidth().aspectRatio(1f),
+                px = 600, corner = 16.dp
+            )
+        }
         Spacer(Modifier.height(24.dp))
         Text(
             now.title.orEmpty(), style = MaterialTheme.typography.headlineSmall,

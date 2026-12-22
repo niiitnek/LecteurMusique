@@ -9,8 +9,10 @@ import androidx.media3.session.MediaSessionService
 import com.local.musique.data.AppDatabase
 import com.local.musique.data.PlaybackState
 import kotlinx.coroutines.*
+import androidx.media3.common.util.UnstableApi
 
 /** Possède le player. Sauvegarde et restaure la file, le titre et la position. */
+@OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -41,7 +43,7 @@ class PlaybackService : MediaSessionService() {
                 ) save(p)
             }
         })
-        session = MediaSession.Builder(this, player).build()
+        session = MediaSession.Builder(this, player).setBitmapLoader(CoverBitmapLoader(this)).build()
 
         scope.launch { restore(player) }
         // Et toutes les 10 s pendant la lecture (position)
