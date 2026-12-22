@@ -37,15 +37,15 @@ Legend: ✅ works on a phone · 🧪 written, needs testing · ⬜ to do
 | ✅ | Artist view |
 | ✅ | Full-screen player (seek bar, previous, next, pause) |
 | ✅ | Search (case and accent insensitive, tracks ranked by relevance) |
-| 🧪 | Play queue (play next, add to queue, reorder, remove) |
-| 🧪 | Playback resume (queue, track and position restored at launch) |
-| 🧪 | Playlists (create, rename, delete, add and remove tracks) |
+| ✅ | Play queue (play next, add to queue, reorder, remove) |
+| ✅ | Playback resume (queue, track and position restored at launch) |
+| ✅ | Playlists (create, rename, delete, add and remove tracks) |
 | ⬜ | Favorites |
-| ⬜ | Database cleanup when files are deleted |
+| 🧪 | Database cleanup when files are deleted |
 
 ### Phase 2: visual identity
 
-- ⬜ Cover art and colors extracted from the image
+- 🧪 Cover art and colors extracted from the image
 - ⬜ Animated background (AGSL mesh gradient) that follows the cover
 - ⬜ Selectable styles: glass, blur, solid color, AMOLED
 
