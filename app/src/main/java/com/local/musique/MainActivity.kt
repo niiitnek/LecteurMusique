@@ -34,10 +34,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val dao = AppDatabase.get(this).trackDao()
         player = PlayerConnection(this)
+        val playlistDao = AppDatabase.get(this).playlistDao()
         setContent {
             val scheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
             MaterialTheme(colorScheme = scheme) {
-                Surface(Modifier.fillMaxSize()) { Home(dao, player) }
+                Surface(Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalPlaylistDao provides playlistDao){ Home(dao, player) }}
             }
         }
     }
