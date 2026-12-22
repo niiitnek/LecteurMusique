@@ -24,6 +24,12 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE uri IN (:uris)")
     suspend fun getByUris(uris: List<String>): List<Track>
 
+    @Query("SELECT uri FROM tracks")
+    suspend fun allUris(): List<String>
+
+    @Query("DELETE FROM tracks WHERE uri IN (:uris)")
+    suspend fun deleteByUris(uris: List<String>)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(tracks: List<Track>)
 }
@@ -43,8 +49,9 @@ data class PlaylistEntry(val position: Int, @Embedded val track: Track)
 @Dao
 abstract class PlaylistDao {
     @Query(
-        "SELECT p.id AS id, p.name AS name, COUNT(pt.trackUri) AS count FROM playlists p " +
+        "SELECT p.id AS id, p.name AS name, COUNT(t.uri) AS count FROM playlists p " +
                 "LEFT JOIN playlist_tracks pt ON pt.playlistId = p.id " +
+                "LEFT JOIN tracks t ON t.uri = pt.trackUri " +
                 "GROUP BY p.id ORDER BY p.name COLLATE NOCASE"
     )
     abstract fun observeSummaries(): Flow<List<PlaylistSummary>>
@@ -92,4 +99,12 @@ abstract class PlaylistDao {
         negateAfter(id, position)
         renumberNegatives(id)
     }
+}
+
+/** Enregistre le scan, puis retire de la base les titres dont le fichier n'existe plus */
+suspend fun TrackDao.sync(scanned: List<Track>){
+    upsertAll(scanned)
+    if(scanned.isEmpty()) return  //pour ne pas vider la bibliothèque lors d'un scan vide
+    val keep = scanned.mapTo(HashSet()){ it.uri }
+    allUris().filter{ it !in keep }.chunked(500).forEach{ deleteByUris(it) }
 }

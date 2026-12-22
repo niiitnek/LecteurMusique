@@ -26,6 +26,7 @@ import com.local.musique.data.TrackDao
 import com.local.musique.player.PlayerConnection
 import com.local.musique.scanner.MediaStoreScanner
 import com.local.musique.ui.*
+import com.local.musique.data.sync
 
 class MainActivity : ComponentActivity() {
     private lateinit var player: PlayerConnection
@@ -90,7 +91,7 @@ fun Home(dao: TrackDao, player: PlayerConnection) {
     LaunchedEffect(granted) {
         if (granted) {
             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            dao.upsertAll(MediaStoreScanner(ctx).scan())
+            dao.sync(MediaStoreScanner(ctx).scan())
         }
     }
 
