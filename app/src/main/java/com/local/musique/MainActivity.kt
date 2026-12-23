@@ -27,6 +27,7 @@ import com.local.musique.player.PlayerConnection
 import com.local.musique.scanner.MediaStoreScanner
 import com.local.musique.ui.*
 import com.local.musique.data.sync
+import androidx.activity.SystemBarStyle
 
 class MainActivity : ComponentActivity() {
     private lateinit var player: PlayerConnection
@@ -38,12 +39,22 @@ class MainActivity : ComponentActivity() {
         val dao = db.trackDao()
         val playlistDao = db.playlistDao()
         player = PlayerConnection(this)
+        val settings = SettingsStore(this)
         setContent {
-            val scheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
-            MaterialTheme(colorScheme = scheme) {
+            val dark = isDarkTheme(settings.mode)
+            // Icônes de la barre d'état adaptées au thème choisi
+            DisposableEffect(dark) {
+                val transparent = android.graphics.Color.TRANSPARENT
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(transparent, transparent) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(transparent, transparent) { dark }
+                )
+                onDispose {}
+            }
+            MaterialTheme(colorScheme = appColorScheme(settings.mode, settings.accent)) {
                 Surface(Modifier.fillMaxSize()) {
                     CompositionLocalProvider(LocalPlaylistDao provides playlistDao) {
-                        Home(dao, player)
+                        Home(dao, player, settings)
                     }
                 }
             }
@@ -57,7 +68,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun Home(dao: TrackDao, player: PlayerConnection) {
+fun Home(dao: TrackDao, player: PlayerConnection, settings: SettingsStore) {
     val ctx = LocalContext.current
     var granted by remember {
         mutableStateOf(
@@ -82,6 +93,7 @@ fun Home(dao: TrackDao, player: PlayerConnection) {
     var playlist by remember { mutableStateOf<PlaylistSummary?>(null) }
     var showPlayer by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
 
     var query by rememberSaveable { mutableStateOf("") }
     val shownTracks = remember(tracks, query) { tracks.matching(query) }
@@ -96,8 +108,9 @@ fun Home(dao: TrackDao, player: PlayerConnection) {
     }
 
     // Retour : file, lecteur, album, playlist, artiste
-    BackHandler(enabled = showQueue || showPlayer || album != null || playlist != null || artist != null) {
+    BackHandler(enabled = showSettings || showQueue || showPlayer || album != null || playlist != null || artist != null) {
         when {
+            showSettings -> showSettings = false
             showQueue -> showQueue = false
             showPlayer -> showPlayer = false
             album != null -> album = null
@@ -123,6 +136,7 @@ fun Home(dao: TrackDao, player: PlayerConnection) {
                     Text("Autoriser")
                 }
             }
+            showSettings -> SettingsScreen(settings){ showSettings = false }
 
             showQueue -> QueueScreen(queue, player) { showQueue = false }
 
@@ -135,16 +149,22 @@ fun Home(dao: TrackDao, player: PlayerConnection) {
                 val onTabs = a == null && ar == null && pl == null
 
                 if (onTabs) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        placeholder = { Text("Rechercher") },
-                        trailingIcon = {
-                            if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("Effacer") }
-                        },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            placeholder = { Text("Rechercher") },
+                            trailingIcon = {
+                                if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("Effacer") }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { showSettings = true }) { Text("Réglages") }
+                    }
                 }
                 Box(Modifier.weight(1f)) {
                     when {
