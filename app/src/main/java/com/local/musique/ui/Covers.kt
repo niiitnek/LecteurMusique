@@ -24,6 +24,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.core.graphics.ColorUtils
+import androidx.palette.graphics.Palette
+import androidx.compose.ui.graphics.Color
 
 /** Cache mémoire des pochettes (32 Mo) + mémorisation des titres sans pochette. */
 object CoverCache {
@@ -49,6 +52,34 @@ object CoverCache {
             null
         }
     }
+
+    private val palettes = java.util.concurrent.ConcurrentHashMap<String, List<Color>>()
+
+    /** 4 couleurs de la pochette (vive, vive sombre, neutre, neutre sombre). */
+    suspend fun colorsFor(ctx: Context, uri: String): List<Color>? {
+        palettes[uri]?.let { return it }
+        val bmp = load(ctx, uri, 192) ?: return null
+        val colors = withContext(Dispatchers.Default) {
+            // Palette lit les pixels : il lui faut un bitmap non « hardware »
+            val src = if (bmp.config == Bitmap.Config.HARDWARE) bmp.copy(Bitmap.Config.ARGB_8888, false) else bmp
+            val p = Palette.from(src).maximumColorCount(24).generate()
+            val dom = p.getDominantColor(0xFF444444.toInt())
+            listOf(
+                p.getVibrantColor(dom),
+                p.getDarkVibrantColor(dom),
+                p.getMutedColor(dom),
+                p.getDarkMutedColor(dom)
+            ).map { Color(tame(it)) }
+        }
+        palettes[uri] = colors
+        return colors
+    }
+
+    /** Assombrit les couleurs très claires pour que le texte reste lisible. */
+    private fun tame(argb: Int): Int =
+        if (ColorUtils.calculateLuminance(argb) > 0.55)
+            ColorUtils.blendARGB(argb, android.graphics.Color.BLACK, 0.4f)
+        else argb
 }
 
 /** Pochette carrée ; affiche ♪ si le titre n'en a pas. La taille se donne via `modifier`. */

@@ -485,10 +485,15 @@ fun NowPlayingScreen(
     onClose: () -> Unit,
     onQueue: () -> Unit
 ) {
+    val ctx = LocalContext.current
     var pos by remember { mutableLongStateOf(0L) }
     var dragging by remember { mutableStateOf(false) }
     var drag by remember { mutableFloatStateOf(0f) }
+    var colors by remember { mutableStateOf(DefaultMeshColors) }
 
+    LaunchedEffect(now.uri) {
+        colors = now.uri?.let { CoverCache.colorsFor(ctx, it) } ?: DefaultMeshColors
+    }
     LaunchedEffect(now.title, now.isPlaying) {
         while (true) {
             if (!dragging) pos = player.position()
@@ -498,49 +503,60 @@ fun NowPlayingScreen(
     val max = maxOf(now.durationMs, 1L).toFloat()
     val value = (if (dragging) drag else pos.toFloat()).coerceIn(0f, max)
 
-    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = onClose) { Text("Fermer") }
-            TextButton(onClick = onQueue) { Text("File d'attente") }
-        }
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(1f)
-                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)),
-            contentAlignment = Alignment.Center
+    // Thème sombre local : texte clair lisible sur le fond coloré
+    MaterialTheme(colorScheme = darkColorScheme()) {
+        Surface(
+            color = Color.Transparent, contentColor = Color.White,
+            modifier = Modifier.fillMaxSize()
         ) {
-            CoverImage(
-                now.uri, Modifier.fillMaxWidth().aspectRatio(1f),
-                px = 600, corner = 16.dp
-            )
-        }
-        Spacer(Modifier.height(24.dp))
-        Text(
-            now.title.orEmpty(), style = MaterialTheme.typography.headlineSmall,
-            textAlign = TextAlign.Center, maxLines = 2
-        )
-        Text(
-            "${now.artist.orEmpty()} · ${now.album.orEmpty()}",
-            style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, maxLines = 2
-        )
-        Spacer(Modifier.height(16.dp))
-        Slider(
-            value = value,
-            onValueChange = { dragging = true; drag = it },
-            onValueChangeFinished = { player.seekTo(drag.toLong()); pos = drag.toLong(); dragging = false },
-            valueRange = 0f..max
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(fmt(value.toLong()), style = MaterialTheme.typography.bodySmall)
-            Text(fmt(now.durationMs), style = MaterialTheme.typography.bodySmall)
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(
-            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = { player.previous() }, enabled = now.hasPrevious) { Text("Précédent") }
-            Button(onClick = { player.togglePlay() }) { Text(if (now.isPlaying) "Pause" else "Lecture") }
-            TextButton(onClick = { player.next() }, enabled = now.hasNext) { Text("Suivant") }
+            Box(Modifier.fillMaxSize()) {
+                MeshBackground(colors, Modifier.fillMaxSize())
+                Column(
+                    Modifier.fillMaxSize().systemBarsPadding().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = onClose) { Text("Fermer") }
+                        TextButton(onClick = onQueue) { Text("File d'attente") }
+                    }
+                    CoverImage(
+                        now.uri, Modifier.fillMaxWidth().aspectRatio(1f),
+                        px = 600, corner = 16.dp
+                    )
+                    Spacer(Modifier.height(24.dp))
+                    Text(
+                        now.title.orEmpty(), style = MaterialTheme.typography.headlineSmall,
+                        textAlign = TextAlign.Center, maxLines = 2
+                    )
+                    Text(
+                        "${now.artist.orEmpty()} · ${now.album.orEmpty()}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center, maxLines = 2
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Slider(
+                        value = value,
+                        onValueChange = { dragging = true; drag = it },
+                        onValueChangeFinished = {
+                            player.seekTo(drag.toLong()); pos = drag.toLong(); dragging = false
+                        },
+                        valueRange = 0f..max
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(fmt(value.toLong()), style = MaterialTheme.typography.bodySmall)
+                        Text(fmt(now.durationMs), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { player.previous() }, enabled = now.hasPrevious) { Text("Précédent") }
+                        Button(onClick = { player.togglePlay() }) { Text(if (now.isPlaying) "Pause" else "Lecture") }
+                        TextButton(onClick = { player.next() }, enabled = now.hasNext) { Text("Suivant") }
+                    }
+                }
+            }
         }
     }
 }

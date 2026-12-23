@@ -106,7 +106,11 @@ fun Home(dao: TrackDao, player: PlayerConnection) {
         }
     }
 
-    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+    Column(
+        Modifier.fillMaxSize()
+            then(if (showPlayer && !showQueue) Modifier else Modifier.systemBarsPadding())
+            .imePadding()
+    ){
         when {
             !granted -> Column(
                 Modifier.fillMaxSize().padding(24.dp),
