@@ -33,6 +33,16 @@ import com.local.musique.player.PlayerConnection
 import com.local.musique.player.QueueState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import android.graphics.Bitmap
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 
 /** Accès aux playlists pour tous les écrans (fourni par MainActivity). */
 val LocalPlaylistDao = staticCompositionLocalOf<PlaylistDao> { error("PlaylistDao non fourni") }
@@ -478,21 +488,45 @@ fun MiniPlayer(now: NowPlaying, onOpen: () -> Unit, onToggle: () -> Unit) {
     }
 }
 
+/** Panneau « verre » : fond clair translucide et liseré fin. Sans effet si `glass` est faux. */
+@Composable
+private fun GlassPanel(glass: Boolean, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    if (glass) {
+        val shape = RoundedCornerShape(24.dp)
+        Column(
+            modifier.clip(shape)
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            content = content
+        )
+    } else {
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, content = content)
+    }
+}
+
 @Composable
 fun NowPlayingScreen(
     now: NowPlaying,
     player: PlayerConnection,
     onClose: () -> Unit,
-    onQueue: () -> Unit
+    onQueue: () -> Unit,
+    style: PlayerStyle = PlayerStyle.SOLID
 ) {
     val ctx = LocalContext.current
     var pos by remember { mutableLongStateOf(0L) }
     var dragging by remember { mutableStateOf(false) }
     var drag by remember { mutableFloatStateOf(0f) }
-    var colors by remember { mutableStateOf(DefaultMeshColors) }
+    var bg by remember { mutableStateOf<Bitmap?>(null) }
 
-    LaunchedEffect(now.uri) {
-        colors = now.uri?.let { CoverCache.colorsFor(ctx, it) } ?: DefaultMeshColors
+    val overImage = style != PlayerStyle.SOLID
+    val glass = style == PlayerStyle.GLASS
+
+    // Pochette en grand pour le fond (l'ancienne reste affichée jusqu'au chargement de la nouvelle)
+    LaunchedEffect(now.uri, style) {
+        val u = now.uri
+        bg = if (!overImage || u == null) null else CoverCache.load(ctx, u, 600)
     }
     LaunchedEffect(now.title, now.isPlaying) {
         while (true) {
@@ -503,16 +537,32 @@ fun NowPlayingScreen(
     val max = maxOf(now.durationMs, 1L).toFloat()
     val value = (if (dragging) drag else pos.toFloat()).coerceIn(0f, max)
 
-    // Thème sombre local : texte clair lisible sur le fond coloré
-    MaterialTheme(colorScheme = darkColorScheme()) {
+    // Sur une image : thème sombre local et texte blanc, pour rester lisible
+    val outer = MaterialTheme.colorScheme
+    MaterialTheme(colorScheme = if (overImage) darkColorScheme() else outer) {
         Surface(
-            color = Color.Transparent, contentColor = Color.White,
+            color = if (overImage) Color.Black else outer.surface,
+            contentColor = if (overImage) Color.White else outer.onSurface,
             modifier = Modifier.fillMaxSize()
         ) {
             Box(Modifier.fillMaxSize()) {
-                MeshBackground(colors, Modifier.fillMaxSize())
+                if (overImage) {
+                    Crossfade(targetState = bg, animationSpec = tween(800), label = "playerBg") { b ->
+                        if (b != null) {
+                            Image(
+                                bitmap = b.asImageBitmap(), contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize().blur(48.dp, BlurredEdgeTreatment.Unbounded)
+                            )
+                        } else {
+                            Box(Modifier.fillMaxSize().background(Color(0xFF1C1C22)))
+                        }
+                    }
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))) // voile de lisibilité
+                }
                 Column(
-                    Modifier.fillMaxSize().systemBarsPadding().padding(24.dp),
+                    Modifier.fillMaxSize().systemBarsPadding()
+                        .verticalScroll(rememberScrollState()).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -520,40 +570,44 @@ fun NowPlayingScreen(
                         TextButton(onClick = onQueue) { Text("File d'attente") }
                     }
                     CoverImage(
-                        now.uri, Modifier.fillMaxWidth().aspectRatio(1f),
+                        now.uri, Modifier.fillMaxWidth(0.8f).aspectRatio(1f),
                         px = 600, corner = 16.dp
                     )
-                    Spacer(Modifier.height(24.dp))
-                    Text(
-                        now.title.orEmpty(), style = MaterialTheme.typography.headlineSmall,
-                        textAlign = TextAlign.Center, maxLines = 2
-                    )
-                    Text(
-                        "${now.artist.orEmpty()} · ${now.album.orEmpty()}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center, maxLines = 2
-                    )
                     Spacer(Modifier.height(16.dp))
-                    Slider(
-                        value = value,
-                        onValueChange = { dragging = true; drag = it },
-                        onValueChangeFinished = {
-                            player.seekTo(drag.toLong()); pos = drag.toLong(); dragging = false
-                        },
-                        valueRange = 0f..max
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(fmt(value.toLong()), style = MaterialTheme.typography.bodySmall)
-                        Text(fmt(now.durationMs), style = MaterialTheme.typography.bodySmall)
+                    GlassPanel(glass, Modifier.fillMaxWidth()) {
+                        Text(
+                            now.title.orEmpty(), style = MaterialTheme.typography.headlineSmall,
+                            textAlign = TextAlign.Center, maxLines = 2
+                        )
+                        Text(
+                            "${now.artist.orEmpty()} · ${now.album.orEmpty()}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center, maxLines = 2
+                        )
                     }
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(onClick = { player.previous() }, enabled = now.hasPrevious) { Text("Précédent") }
-                        Button(onClick = { player.togglePlay() }) { Text(if (now.isPlaying) "Pause" else "Lecture") }
-                        TextButton(onClick = { player.next() }, enabled = now.hasNext) { Text("Suivant") }
+                    Spacer(Modifier.height(12.dp))
+                    GlassPanel(glass, Modifier.fillMaxWidth()) {
+                        Slider(
+                            value = value,
+                            onValueChange = { dragging = true; drag = it },
+                            onValueChangeFinished = {
+                                player.seekTo(drag.toLong()); pos = drag.toLong(); dragging = false
+                            },
+                            valueRange = 0f..max
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(fmt(value.toLong()), style = MaterialTheme.typography.bodySmall)
+                            Text(fmt(now.durationMs), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(onClick = { player.previous() }, enabled = now.hasPrevious) { Text("Précédent") }
+                            Button(onClick = { player.togglePlay() }) { Text(if (now.isPlaying) "Pause" else "Lecture") }
+                            TextButton(onClick = { player.next() }, enabled = now.hasNext) { Text("Suivant") }
+                        }
                     }
                 }
             }

@@ -31,6 +31,12 @@ enum class Accent(val label: String, val color: Color?) {
     ORANGE("Orange", Color(0xFFF0902E))
 }
 
+enum class PlayerStyle(val label: String){
+    SOLID("Uni (couleur de thème)"),
+    BLUR("Pochette flouttée"),
+    GLASS("Verre (flou + panneaux translucides")
+}
+
 /** Réglages mémorisés (SharedPreferences) et observables par Compose. */
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -43,9 +49,15 @@ class SettingsStore(context: Context) {
         runCatching { Accent.valueOf(prefs.getString("accent", "") ?: "") }.getOrDefault(Accent.DEFAULT)
     )
         private set
+    var style by mutableStateOf(
+        runCatching { PlayerStyle.valueOf(prefs.getString("style","") ?: "") }
+            .getOrDefault(PlayerStyle.BLUR)
+    )
+        private set
 
     fun updateMode(m: ThemeMode) { mode = m; prefs.edit().putString("mode", m.name).apply() }
     fun updateAccent(a: Accent) { accent = a; prefs.edit().putString("accent", a.name).apply() }
+    fun updateStyle(s: PlayerStyle){ style = s; prefs.edit().putString("style", s.name).apply() }
 }
 
 @Composable
@@ -122,5 +134,14 @@ fun SettingsScreen(settings: SettingsStore, onClose: () -> Unit) {
         Accent.entries.forEach { a ->
             OptionRow(a.label, settings.accent == a, a.color) { settings.updateAccent(a) }
         }
+        Text(
+            "Fond du lecteur", style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 4.dp)
+        )
+        PlayerStyle.entries.forEach { s ->
+            OptionRow(s.label, settings.style == s, null) { settings.updateStyle(s) }
+        }
+        Spacer(Modifier.height(24.dp))
     }
 }

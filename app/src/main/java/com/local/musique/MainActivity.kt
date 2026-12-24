@@ -140,7 +140,7 @@ fun Home(dao: TrackDao, player: PlayerConnection, settings: SettingsStore) {
 
             showQueue -> QueueScreen(queue, player) { showQueue = false }
 
-            showPlayer -> NowPlayingScreen(now, player, { showPlayer = false }, { showQueue = true })
+            showPlayer -> NowPlayingScreen(now, player, { showPlayer = false }, { showQueue = true }, settings.style)
 
             else -> {
                 val a = album
